@@ -71,6 +71,12 @@ public class VectorCraftActivity extends GameActivity {
      * right-click from a click (touch gestures, palm rejection; vectorcraft-tablet's android.rs). */
     private static native void nativePointer(int id, int tool, int buttons);
 
+    /** A mouse wheel or trackpad scroll event (winit's GameActivity drops ACTION_SCROLL). */
+    private static native void nativeScroll(float hscroll, float vscroll, float x, float y, int meta);
+
+    /** A mouse/stylus hover event (winit's GameActivity drops ACTION_HOVER_MOVE). */
+    private static native void nativeHover(int action, float x, float y);
+
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private File bridge;
@@ -205,6 +211,27 @@ public class VectorCraftActivity extends GameActivity {
     @Override
     public boolean dispatchGenericMotionEvent(MotionEvent e) {
         forwardPen(e);
+        int action = e.getActionMasked();
+        if (action == MotionEvent.ACTION_SCROLL) {
+            try {
+                nativeScroll(
+                        e.getAxisValue(MotionEvent.AXIS_HSCROLL),
+                        e.getAxisValue(MotionEvent.AXIS_VSCROLL),
+                        e.getX(),
+                        e.getY(),
+                        e.getMetaState());
+                return true;
+            } catch (UnsatisfiedLinkError err) {
+                // ignore
+            }
+        } else if (action == MotionEvent.ACTION_HOVER_ENTER
+                || action == MotionEvent.ACTION_HOVER_MOVE) {
+            try {
+                nativeHover(action, e.getX(), e.getY());
+            } catch (UnsatisfiedLinkError err) {
+                // ignore
+            }
+        }
         return super.dispatchGenericMotionEvent(e);
     }
 
