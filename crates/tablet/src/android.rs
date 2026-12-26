@@ -21,6 +21,44 @@ type Sink = Box<dyn Fn(Option<Sample>) + Send + Sync>;
 
 /// Where pen samples go; set by [`install`].
 static SINK: Mutex<Option<Sink>> = Mutex::new(None);
+/// Optional callback to wake the UI thread when hover/scroll events arrive.
+static WAKE: Mutex<Option<Box<dyn Fn() + Send + Sync>>> = Mutex::new(None);
+/// Pending mouse wheel / trackpad scroll events from `nativeScroll`.
+static SCROLLS: Mutex<Vec<ScrollEvent>> = Mutex::new(Vec::new());
+/// Latest mouse/stylus hover position from `nativeHover` (window pixels).
+static HOVER: Mutex<Option<(f32, f32)>> = Mutex::new(None);
+
+/// A mouse wheel or trackpad scroll event reported by Android (`MotionEvent.ACTION_SCROLL`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ScrollEvent {
+    pub hscroll: f32,
+    pub vscroll: f32,
+    pub x: f32,
+    pub y: f32,
+    pub meta: i32,
+}
+
+/// Register a callback that wakes the UI thread when native hover/scroll events arrive.
+pub fn install_wake(wake: impl Fn() + Send + Sync + 'static) {
+    *WAKE.lock().unwrap_or_else(PoisonError::into_inner) = Some(Box::new(wake));
+}
+
+fn wake_ui() {
+    let guard = WAKE.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(wake) = guard.as_ref() {
+        wake();
+    }
+}
+
+/// Drain pending scroll events, oldest first.
+pub fn take_scrolls() -> Vec<ScrollEvent> {
+    std::mem::take(&mut *SCROLLS.lock().unwrap_or_else(PoisonError::into_inner))
+}
+
+/// Take the latest hover position (window pixels), if any arrived since the last call.
+pub fn take_hover() -> Option<(f32, f32)> {
+    HOVER.lock().unwrap_or_else(PoisonError::into_inner).take()
+}
 
 /// The tool of each pointer on the screen (`nativePointer`).
 static POINTERS: Mutex<Pointers> = Mutex::new(Pointers::new());
@@ -192,5 +230,50 @@ pub extern "system" fn Java_ai_storyteller_vectorcraft_VectorCraftActivity_nativ
         if let Some(sink) = guard.as_ref() {
             deliver(sink.as_ref(), sample);
         }
+    }
+}
+
+/// A mouse wheel or trackpad scroll event, from `VectorCraftActivity.nativeScroll` (Java).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_ai_storyteller_vectorcraft_VectorCraftActivity_nativeScroll(
+    _env: *mut c_void,
+    _this: *mut c_void,
+    hscroll: f32,
+    vscroll: f32,
+    x: f32,
+    y: f32,
+    meta: i32,
+) {
+    if !(hscroll.is_finite() && vscroll.is_finite() && x.is_finite() && y.is_finite()) {
+        return;
+    }
+    if hscroll == 0.0 && vscroll == 0.0 {
+        return;
+    }
+    {
+        let mut scrolls = SCROLLS.lock().unwrap_or_else(PoisonError::into_inner);
+        if scrolls.len() >= 128 {
+            scrolls.remove(0);
+        }
+        scrolls.push(ScrollEvent { hscroll, vscroll, x, y, meta });
+    }
+    wake_ui();
+}
+
+/// A mouse/stylus hover event, from `VectorCraftActivity.nativeHover` (Java).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_ai_storyteller_vectorcraft_VectorCraftActivity_nativeHover(
+    _env: *mut c_void,
+    _this: *mut c_void,
+    action: i32,
+    x: f32,
+    y: f32,
+) {
+    if !(x.is_finite() && y.is_finite()) {
+        return;
+    }
+    if action == motion::action::HOVER_ENTER || action == motion::action::HOVER_MOVE {
+        *HOVER.lock().unwrap_or_else(PoisonError::into_inner) = Some((x, y));
+        wake_ui();
     }
 }
