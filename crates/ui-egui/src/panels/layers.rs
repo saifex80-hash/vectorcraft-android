@@ -1032,9 +1032,36 @@ fn row(ui: &mut Ui, view: &View, item: &Row, out: &mut Out) {
             out.actions.push(("ui.layerOptions".into(), json!({"ids": [n.id.0]})));
         }
     }
-    // Row menu: Collect for Export on this row (or every highlighted row when this is one of them).
+    // Highlight an unselected row when opening its menu so row actions target it.
+    if resp.secondary_clicked() && !view.rows.contains(&n.id) {
+        out.click = Some((n.id, egui::Modifiers::NONE));
+    }
+    // Row menu: common layer actions plus Collect for Export.
     let collect_ids: Vec<u64> = if view.rows.contains(&n.id) { view.rows.iter().map(|id| id.0).collect() } else { vec![n.id.0] };
+    let can_merge = view.rows.len() >= 2;
     resp.context_menu(|ui| {
+        let mut item = |ui: &mut Ui, label: &str, cmd: &str, params: serde_json::Value, enabled: bool| {
+            if widgets::menu_item(ui, label, enabled, false) {
+                out.actions.push((cmd.into(), params));
+                ui.close();
+            }
+        };
+        item(ui, "New Layer…", "ui.newLayer", json!({}), true);
+        item(ui, "New Sublayer…", "ui.newLayer", json!({"sublayer": true}), true);
+        item(ui, "Duplicate Selection", "layer.duplicate", json!({}), true);
+        item(ui, "Delete Selection", "layer.delete", json!({}), true);
+        if widgets::menu_item(ui, "Rename", true, false) {
+            ui.data_mut(|d| d.insert_temp(rename_id(), (n.id.0, n.identify_label(view.identify_xml_id))));
+            ui.close();
+        }
+        item(ui, "Options for Selection…", "ui.layerOptions", json!({"ids": collect_ids.clone()}), true);
+        ui.separator();
+        item(ui, "Make/Release Clipping Mask", "layer.clippingMask.toggle", json!({}), true);
+        item(ui, "Locate Object", "layer.locate", json!({}), true);
+        ui.separator();
+        item(ui, "Merge Selected", "layer.merge", json!({}), can_merge);
+        item(ui, "Collect in New Layer", "layer.collectInNew", json!({}), true);
+        ui.separator();
         collect_for_export_menu(ui, true, |multiple| {
             out.actions.push(("assets.add".into(), json!({ "ids": collect_ids.clone(), "multiple": multiple })));
         });
