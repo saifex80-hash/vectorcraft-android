@@ -119,6 +119,8 @@ fn run(android: AndroidApp) -> Result<(), String> {
             if let Err(e) = vectorcraft_tablet::android::install(sink) {
                 log::warn!("pen hook: {e}");
             }
+            let wake_ctx = cc.egui_ctx.clone();
+            vectorcraft_tablet::android::install_wake(move || wake_ctx.request_repaint());
 
             Ok(Box::new(Shell {
                 app,
@@ -427,6 +429,28 @@ impl eframe::App for Shell {
                     });
                 }
             }
+        }
+        // Native mouse hover and scroll events from VectorCraftActivity (winit 0.30's
+        // GameActivity backend drops ACTION_HOVER_MOVE and ACTION_SCROLL).
+        if let Some((x, y)) = vectorcraft_tablet::android::take_hover() {
+            raw.events.push(egui::Event::PointerMoved(egui::pos2(x / ppp, y / ppp)));
+        }
+        for s in vectorcraft_tablet::android::take_scrolls() {
+            let pos = egui::pos2(s.x / ppp, s.y / ppp);
+            let modifiers = egui::Modifiers {
+                alt: s.meta & 0x2 != 0,
+                ctrl: s.meta & 0x1000 != 0,
+                shift: s.meta & 0x1 != 0,
+                command: s.meta & 0x1000 != 0,
+                ..Default::default()
+            };
+            raw.events.push(egui::Event::PointerMoved(pos));
+            raw.events.push(egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Line,
+                delta: egui::vec2(-s.hscroll, s.vscroll),
+                phase: egui::TouchPhase::Move,
+                modifiers,
+            });
         }
         self.keys.apply(raw);
         self.app.raw_input_hook(raw);
