@@ -377,8 +377,16 @@ impl Router {
                 self.gone_pending = true;
             }
         }
+        let has_touch = events.iter().any(|e| matches!(e, Event::Touch { .. }));
+        let pass_pointer = !has_touch && self.fingers.is_empty() && self.pad.is_empty();
         for e in events {
             match e {
+                // Real mouse/hover movement (no touch active) passes through so hovering,
+                // menus and mouse-wheel scrolling know where the pointer is.
+                Event::PointerMoved(pos) if pass_pointer => {
+                    self.gone_pending = false;
+                    out.push(Routed::App(Event::PointerMoved(pos)));
+                }
                 // egui-winit's emulated pointer: replaced by the router's own.
                 Event::PointerMoved(_) | Event::PointerButton { .. } | Event::PointerGone => {}
                 Event::Touch { id, phase, pos, .. } => {
@@ -609,8 +617,11 @@ impl Router {
             self.primary = None;
             pointer_release(out, pos, self.button());
             if lifted {
-                // Kept for a frame, so egui sees the flick's speed.
-                self.gone_pending = true;
+                // A finger leaves after a frame (so egui sees the flick's speed); a pen or mouse
+                // keeps its pointer position so subsequent wheel scrolling and hover work.
+                if f.role != Role::Pen {
+                    self.gone_pending = true;
+                }
             } else {
                 out.push(Routed::App(Event::PointerGone));
             }
