@@ -44,6 +44,7 @@ pub(super) const SPEC: DialogSpec = DialogSpec {
     confirm: |app, d| apply(app, d).map(|_| Value::Null),
     ok: Some("Apply"),
     min_width: 620.0,
+    max_width: Some(640.0),
     ..DialogSpec::FORM
 };
 
@@ -311,7 +312,10 @@ fn apply(app: &mut VectorcraftApp, d: &Dialog) -> Result<Value, String> {
     let mut p = data_from_grid(&grid(&d));
     p["id"] = d.fields.get("__graph").cloned().unwrap_or(Value::Null);
     let r = app.run("graph.setData", p);
-    if let Some(open) = app.ui.dialog.as_mut().filter(|o| o.kind == KIND) {
+    if r.is_ok() {
+        app.status("Graph data applied");
+        app.ui.dialog = None;
+    } else if let Some(open) = app.ui.dialog.as_mut().filter(|o| o.kind == KIND) {
         open.fields = d.fields;
     }
     r
@@ -427,7 +431,7 @@ fn body(app: &mut VectorcraftApp, ui: &mut egui::Ui, d: &mut Dialog) -> bool {
     let mut clicked = None;
     widgets::list_box(ui, |ui| {
         // Only the cells in view are drawn: a graph's sheet can be 10,001 × 257.
-        egui::ScrollArea::both().id_salt("graph-data-sheet").max_height(280.0).auto_shrink([false, false]).show_viewport(ui, |ui, view| {
+        egui::ScrollArea::both().id_salt("graph-data-sheet").max_height(220.0).auto_shrink([false, true]).show_viewport(ui, |ui, view| {
             let (cw, ch) = (w + 1.0, ROW_H);
             ui.set_min_size(egui::vec2(cols as f32 * cw, rows as f32 * ch));
             let origin = ui.max_rect().min;
