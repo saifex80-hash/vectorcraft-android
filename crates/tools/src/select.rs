@@ -577,10 +577,12 @@ impl Tool for SelectionTool {
             }
             (PointerKind::Drag, State::Scaling { handle, bx, areas }) => {
                 // Scale in the box's own frame: along the objects' axes when it is rotated.
-                let mut a = scale_for_drag(bx.rect, handle, bx.to_local(p), m.shift, m.alt);
+                // On Android, corner handles lock aspect ratio by default (Shift frees them).
+                let proportional = if cfg!(target_os = "android") && handle.is_corner() { !m.shift } else { m.shift };
+                let mut a = scale_for_drag(bx.rect, handle, bx.to_local(p), proportional, m.alt);
                 self.guides.clear();
                 if let Some(t) = &self.targets {
-                    (a, self.guides) = t.snap_scale(cx, &bx, handle, a, m.shift, m.alt);
+                    (a, self.guides) = t.snap_scale(cx, &bx, handle, a, proportional, m.alt);
                 }
                 let nr = a.transform_rect_bbox(bx.rect);
                 self.measure = cx.transform_tools_guides.then(|| (p, cx.size_label(nr.width(), nr.height())));
