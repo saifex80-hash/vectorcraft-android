@@ -283,12 +283,16 @@ impl eframe::App for Shell {
             self.soft_keyboard = false;
             self.pad.keyboard_on = false;
         }
-        let editing = ctx.egui_wants_keyboard_input();
+        let canvas_text = self.app.session.tool_wants_text() && self.app.ui.dialog.is_none() && !self.app.ui.palette_open;
+        let editing = ctx.egui_wants_keyboard_input() || canvas_text;
         if editing && !self.editing {
-            // A field just gained focus. Multi-line, so the keyboard's Enter key types a newline
-            // into the text state (an editor action would be dropped by winit), which
-            // `ime::diff` turns into Enter.
+            // A field or the canvas Type tool just gained focus. Multi-line, so the keyboard's
+            // Enter key types a newline into the text state (an editor action would be dropped by
+            // winit), which `ime::diff` turns into Enter.
             self.reset_keyboard(InputType::TYPE_TEXT_FLAG_MULTI_LINE);
+            if canvas_text {
+                self.android.show_soft_input(false);
+            }
         }
         if !editing && self.editing {
             if self.soft_keyboard {
