@@ -182,6 +182,7 @@ pub fn mime_for(name: &str) -> &'static str {
         Some("psd" | "psb") => "image/vnd.adobe.photoshop",
         Some("svg") => "image/svg+xml",
         Some("pdf") => "application/pdf",
+        Some("zip") => "application/zip",
         Some("txt") => "text/plain",
         Some("json") => "application/json",
         _ => "application/octet-stream",
