@@ -716,6 +716,7 @@ pub fn status_bar(app: &mut VectorcraftApp, ui: &mut Ui) {
                     .unwrap_or("");
                 ui.label(egui::RichText::new(tool).size(11.5).color(t.text_dim));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    #[cfg(not(target_os = "android"))]
                     ui.label(
                         egui::RichText::new(format!(
                             "{} {:>5.1} ms · {} {:>5.1} ms · {:>3.0} fps",
