@@ -932,6 +932,22 @@ pub(crate) fn export_files(app: &mut VectorcraftApp, id: &str, params: Value) ->
             Some((name, _)) => report_saved(app, name, &r),
             None => app.status(format!("Downloaded {what}")),
         }
+    } else if app.services.pick_save.is_some() && app.services.write.is_some() {
+        let mut saved = 0usize;
+        for (name, data) in &returned {
+            let bytes = vectorcraft_format::base64_decode(data).ok_or("the export returned unreadable data")?;
+            let pick = FilePick { name: (*name).to_string(), ..Default::default() };
+            let Some(path) = app.services.pick_save.as_mut().and_then(|f| f(&pick)) else {
+                app.status("Export cancelled");
+                return Err("Export cancelled".into());
+            };
+            app.services.write.as_mut().ok_or("no file writer")?(&path, &bytes)?;
+            saved += 1;
+        }
+        match returned.first().filter(|_| warned) {
+            Some((name, _)) => report_saved(app, name, &r),
+            None => app.status(format!("Exported {saved} file(s)")),
+        }
     }
     Ok(r)
 }
