@@ -297,7 +297,7 @@ fn checked_layers(app: &VectorcraftApp, d: &Dialog) -> Vec<u64> {
 /// several files).
 fn params(app: &VectorcraftApp, d: &Dialog) -> Result<Value, String> {
     let (mut p, files) = settings_params(app, d)?;
-    if io::is_web(app) {
+    if io::is_web(app) || app.services.pick_folder.is_none() {
         p.insert("zip".into(), json!(files > 1));
     } else {
         let folder = d.str("folder");
@@ -570,6 +570,8 @@ fn destination(app: &mut VectorcraftApp, ui: &mut egui::Ui, d: &mut Dialog) {
     widgets::dim_label(ui, tl!("Export to:"));
     if io::is_web(app) {
         widgets::dim_label(ui, tl!("Your browser downloads the files (several as one .zip)."));
+    } else if app.services.pick_folder.is_none() {
+        widgets::dim_label(ui, tl!("Choose where to save when you tap Export (several as one .zip)."));
     } else {
         let pick = app.services.pick_folder.is_some();
         ui.horizontal(|ui| {
