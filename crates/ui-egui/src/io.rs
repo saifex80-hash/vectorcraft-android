@@ -937,9 +937,10 @@ pub(crate) fn export_files(app: &mut VectorcraftApp, id: &str, params: Value) ->
         for (name, data) in &returned {
             let bytes = vectorcraft_format::base64_decode(data).ok_or("the export returned unreadable data")?;
             let pick = FilePick { name: (*name).to_string(), ..Default::default() };
-            let Some(path) = app.services.pick_save.as_mut().and_then(|f| f(&pick)) else {
-                app.status("Export cancelled");
-                return Err("Export cancelled".into());
+            // Must use async `picks::save` (not `services.pick_save` inline) so Android's
+            // GameActivity doesn't deadlock waiting on ACTION_CREATE_DOCUMENT.
+            let Some(path) = crate::picks::save(app, &pick) else {
+                return Err("cancelled".into());
             };
             app.services.write.as_mut().ok_or("no file writer")?(&path, &bytes)?;
             saved += 1;
