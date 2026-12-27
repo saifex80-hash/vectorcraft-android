@@ -203,9 +203,21 @@ impl Pad {
                 let shortcut = self.shared.borrow().config.keys.get(i).map(|k| k.shortcut.clone()).unwrap_or_default();
                 match config::parse(&shortcut) {
                     Ok(chord) if !chord.is_empty() => {
-                        out.extend(press(chord));
-                        if let Some(old) = self.held.insert(i, chord) {
-                            out.extend(release(old));
+                        let modifier_only = chord.key.is_none() && (chord.ctrl || chord.alt || chord.shift);
+                        if modifier_only {
+                            // Pure modifiers (Shift, Alt, Ctrl) toggle on/off when tapped so
+                            // they work with a single mouse cursor or stylus as well as touch.
+                            if let Some(old) = self.held.remove(&i) {
+                                out.extend(release(old));
+                            } else {
+                                out.extend(press(chord));
+                                self.held.insert(i, chord);
+                            }
+                        } else {
+                            out.extend(press(chord));
+                            if let Some(old) = self.held.insert(i, chord) {
+                                out.extend(release(old));
+                            }
                         }
                     }
                     Ok(_) => {}
@@ -213,7 +225,10 @@ impl Pad {
                 }
             }
             PadTouch::Up(Control::Key(i)) => {
-                if let Some(chord) = self.held.remove(&i) {
+                let sticky = self.held.get(&i).is_some_and(|c| c.key.is_none() && (c.ctrl || c.alt || c.shift));
+                if !sticky
+                    && let Some(chord) = self.held.remove(&i)
+                {
                     out.extend(release(chord));
                 }
             }
